@@ -1,4 +1,4 @@
-"""CAM command and local OpenSpindle handoff. Imports only the standard library at startup."""
+"""CAM command and local Spinnvill handoff. Imports only the standard library at startup."""
 import datetime
 import hashlib
 import json
@@ -30,14 +30,14 @@ def atomic_text(path, text):
 
 def validate_nc(gcode):
     if not isinstance(gcode, str) or not gcode.strip():
-        raise ValueError("Ingen G-kode ble generert.")
+        raise ValueError("No G-code was generated.")
     data = gcode.encode("utf-8")
     if len(data) > MAX_BYTES:
-        raise ValueError("OpenSpindle-programmet overskrider 10 MiB.")
+        raise ValueError("The Spinnvill program exceeds 10 MiB.")
     # Comments alone must not make an empty program look like a toolpath.
     code = re.sub(r"\([^)]*\)|;[^\n]*", "", gcode)
     if not re.search(r"(?<![A-Z])G0?[0123](?![\d.])", code, re.I):
-        raise ValueError("Fant ingen G0/G1/G2/G3-bevegelser.")
+        raise ValueError("No G0/G1/G2/G3 moves found.")
     return data
 
 
@@ -86,7 +86,7 @@ def publish(folder, gcode, source, reference=None):
                       "reference": model, "stock": stock, "material": material}
             encoded = json.dumps(bundle, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
             if len(encoded) > 64 * 1024 * 1024:
-                raise ValueError("Modellpakken overskrider 64 MiB.")
+                raise ValueError("The model package exceeds 64 MiB.")
             (staging / (label + ".ospjob")).write_bytes(encoded)
             manifest["display_bundle"] = {"filename": label + ".ospjob", "bytes": len(encoded),
                                           "sha256": hashlib.sha256(encoded).hexdigest()}
@@ -98,21 +98,21 @@ def publish(folder, gcode, source, reference=None):
     return final / (label + (".ospjob" if reference is not None else ".nc")), manifest
 
 
-DOWNLOAD_URL = "https://github.com/openspindle/openspindle/releases"
+DOWNLOAD_URL = "https://github.com/passeride/openspindle/releases"
 
 
 def receiver_path(executable, platform=None):
     """Check local availability only, not app identity/version or import support."""
     platform = platform or sys.platform
     if not str(executable).strip():
-        raise ValueError("OpenSpindle er ikke konfigurert.")
+        raise ValueError("Spinnvill is not configured.")
     app = Path(executable).expanduser().resolve()
     if platform == "darwin" and app.suffix.lower() == ".app" and app.is_dir():
         if not (app/'Contents'/'MacOS').is_dir():
-            raise ValueError("Velg en gyldig OpenSpindle.app-pakke.")
+            raise ValueError("Select a valid Spinnvill application bundle.")
         return app
     if not app.is_file() or (platform != 'win32' and not os.access(app, os.X_OK)):
-        raise ValueError("OpenSpindle-programfilen finnes ikke eller kan ikke kjøres.")
+        raise ValueError("The Spinnvill executable does not exist or cannot be run.")
     return app
 
 
@@ -121,13 +121,16 @@ def discover_receiver(platform=None, environ=None):
     environ = os.environ if environ is None else environ
     candidates = []
     if platform == 'win32':
-        for key, suffix in [('LOCALAPPDATA', 'Programs/openspindle/OpenSpindle.exe'),
+        for key, suffix in [('LOCALAPPDATA', 'Programs/spinnvill/Spinnvill.exe'),
+                            ('PROGRAMFILES', 'Spinnvill/Spinnvill.exe'),
+                            ('LOCALAPPDATA', 'Programs/openspindle/OpenSpindle.exe'),
                             ('PROGRAMFILES', 'OpenSpindle/OpenSpindle.exe')]:
             if environ.get(key):
                 candidates.append(Path(environ[key])/suffix)
     elif platform == 'darwin':
-        candidates = [Path('/Applications/OpenSpindle.app'), Path.home()/'Applications/OpenSpindle.app']
-    for name in ('openspindle', 'OpenSpindle'):
+        candidates = [Path('/Applications/Spinnvill.app'), Path.home()/'Applications/Spinnvill.app',
+                      Path('/Applications/OpenSpindle.app'), Path.home()/'Applications/OpenSpindle.app']
+    for name in ('spinnvill', 'Spinnvill', 'openspindle', 'OpenSpindle'):
         found = shutil.which(name)
         if found:
             candidates.append(Path(found))
@@ -167,7 +170,7 @@ def launch(executable, nc_path, platform=None, popen=subprocess.Popen):
     app = receiver_path(executable, platform)
     nc = Path(nc_path).resolve(strict=True)
     if nc.suffix.lower() not in (".nc", ".ospjob"):
-        raise ValueError("Velg en .nc- eller .ospjob-fil.")
+        raise ValueError("Select an .nc or .ospjob file.")
     if platform == "darwin" and app.suffix.lower() == ".app":
         args = ["/usr/bin/open", "-a", str(app), str(nc)]
     else:
@@ -181,7 +184,7 @@ def check_job(job):
     invalid = [obj.Label for obj in job.Document.Objects
                if set(getattr(obj, "State", [])) & {"Invalid", "Error", "Touched"}]
     if invalid:
-        raise ValueError("Dokumentet har feil eller uoppdaterte objekter: " + ", ".join(invalid))
+        raise ValueError("The document contains invalid or out-of-date objects: " + ", ".join(invalid))
 
 
 def with_tool_comments(gcode, controllers):
@@ -222,7 +225,7 @@ def with_tool_comments(gcode, controllers):
 def source_metadata(job, postprocessor, freecad_version, operations):
     # This property is saved with the CAM Job. Copying a job must give a new ID.
     if "OpenSpindleSourceId" not in job.PropertiesList:
-        job.addProperty("App::PropertyString", "OpenSpindleSourceId", "OpenSpindle",
+        job.addProperty("App::PropertyString", "OpenSpindleSourceId", "Spinnvill",
                         "Persistent source identity for local handoff")
     if not job.OpenSpindleSourceId:
         job.OpenSpindleSourceId = uuid.uuid4().hex
@@ -260,8 +263,8 @@ def get_job(doc, selection):
     if len(jobs) == 1:
         return jobs[0]
     if not jobs:
-        raise RuntimeError("Fant ingen Machine-basert CAM-jobb i dokumentet.")
-    raise RuntimeError("Velg riktig CAM-jobb i modelltreet (flere jobber funnet).")
+        raise RuntimeError("No Machine-based CAM job was found in the document.")
+    raise RuntimeError("Select the CAM job in the model tree (multiple jobs found).")
 
 
 def selected_operation(doc, selection, is_active):
@@ -378,20 +381,20 @@ def postprocess(job, operations=None):
     from Machine.models.machine import MachineFactory
     machine = MachineFactory.get_machine(job.Machine)
     if machine is None:
-        raise RuntimeError("Ingen gyldig CAM Machine er valgt.")
+        raise RuntimeError("No valid CAM machine is selected.")
     name = machine.postprocessor_file_name
     if not name:
-        raise RuntimeError("CAM Machine mangler valgt postprosessor.")
+        raise RuntimeError("The CAM machine has no selected postprocessor.")
     if not any(s in name.lower() for s in ("makera", "z1", "carvera")):
-        raise RuntimeError("Postprosessoren '%s' ser ikke ut som en Makera-postprosessor." % name)
+        raise RuntimeError("Postprocessor '%s' does not appear to be a Makera postprocessor." % name)
     if operations is not None and not operations:
-        raise ValueError("Ingen CAM-operasjon er valgt for eksport.")
+        raise ValueError("No CAM operation is selected for export.")
     # The same filtered job argument FreeCAD uses for Post Selected. An empty
     # selection would make its post fall back to the entire job.
     job_arg = job if operations is None else {"job": job, "operations": operations}
     post = PostProcessorFactory.get_post_processor(job_arg, name)
     if post is None or not hasattr(post, "export2"):
-        raise RuntimeError("Machine-postprosessoren '%s' er ikke tilgjengelig." % name)
+        raise RuntimeError("Machine postprocessor '%s' is unavailable." % name)
     # The unified FreeCAD dialog applies the bundle before export2. The base
     # post may initialize toolhead limits to None when the machine omits them,
     # even when the Makera post declares a numeric minimum in its own schema.
@@ -412,17 +415,17 @@ def postprocess(job, operations=None):
                 or not math.isfinite(value)
                 or value < 0
             ):
-                raise ValueError(f"Postprosessorens {property_name} må være et gyldig tall.")
+                raise ValueError(f"Postprocessor property {property_name} must be a valid number.")
             post.values[key] = value
         post._bundle_applied = True
     result = post.export2()
     if not result:
-        raise RuntimeError("Postprosessoren returnerte ingen G-kode.")
+        raise RuntimeError("The postprocessor returned no G-code.")
     if not isinstance(result, (tuple, list)) or len(result) != 1:
-        raise RuntimeError("Velg samlet utdata i CAM-jobben før eksport.")
+        raise RuntimeError("Select combined output in the CAM job before exporting.")
     section = result[0]
     if not isinstance(section, (tuple, list)) or len(section) != 2:
-        raise RuntimeError("Ukjent svar fra FreeCAD-postprosessoren.")
+        raise RuntimeError("Unexpected response from the FreeCAD postprocessor.")
     gcode = section[1]
     if isinstance(gcode, str) and name.casefold() in ("makera_z1_named", "makera_z1"):
         gcode = z1_clearance_retract(gcode)
@@ -436,14 +439,16 @@ def preferences():
 
 
 def default_export_folder():
-    return str(Path.home() / "Documents" / "FreeCAD-OpenSpindle")
+    documents = Path.home() / "Documents"
+    legacy = documents / "FreeCAD-OpenSpindle"
+    return str(legacy if legacy.is_dir() else documents / "FreeCAD-Spinnvill")
 
 
 def browse_receiver(parent):
     from PySide import QtWidgets
     if sys.platform == "darwin":
-        return QtWidgets.QFileDialog.getExistingDirectory(parent, "Velg OpenSpindle.app")
-    path, _ = QtWidgets.QFileDialog.getOpenFileName(parent, "Velg OpenSpindle-programfil")
+        return QtWidgets.QFileDialog.getExistingDirectory(parent, "Select Spinnvill.app")
+    path, _ = QtWidgets.QFileDialog.getOpenFileName(parent, "Select the Spinnvill executable")
     return path
 
 
@@ -452,12 +457,12 @@ def resolve_receiver(executable, parent):
 
     def decide(reason):
         prompt = QtWidgets.QMessageBox(parent)
-        prompt.setWindowTitle("OpenSpindle er ikke tilgjengelig")
+        prompt.setWindowTitle("Spinnvill is unavailable")
         prompt.setText(reason)
-        prompt.setInformativeText("Finn installasjonen, åpne nedlastingssiden eller lagre bare NC-filen.")
-        find = prompt.addButton("Finn OpenSpindle…", QtWidgets.QMessageBox.ActionRole)
-        download = prompt.addButton("Åpne nedlastingsside", QtWidgets.QMessageBox.ActionRole)
-        export = prompt.addButton("Eksporter bare fil", QtWidgets.QMessageBox.AcceptRole)
+        prompt.setInformativeText("Locate the installation, open the download page, or export the file only.")
+        find = prompt.addButton("Locate Spinnvill…", QtWidgets.QMessageBox.ActionRole)
+        download = prompt.addButton("Open download page", QtWidgets.QMessageBox.ActionRole)
+        export = prompt.addButton("Export file only", QtWidgets.QMessageBox.AcceptRole)
         prompt.addButton(QtWidgets.QMessageBox.Cancel)
         prompt.exec_()
         return {find: "find", download: "download", export: "export"}.get(
@@ -466,7 +471,7 @@ def resolve_receiver(executable, parent):
 
     def download(url):
         if not QtGui.QDesktopServices.openUrl(QtCore.QUrl(url)):
-            QtWidgets.QMessageBox.warning(parent, "OpenSpindle", "Kunne ikke åpne " + url)
+            QtWidgets.QMessageBox.warning(parent, "Spinnvill", "Could not open " + url)
 
     return configure_receiver(
         executable, True, decide, lambda: discover_receiver() or browse_receiver(parent), download
@@ -478,19 +483,19 @@ def run(operation_only=False):
     import FreeCADGui as Gui
     from PySide import QtCore, QtGui, QtWidgets
 
-    title = "Send operasjon til OpenSpindle" if operation_only else "Send jobb til OpenSpindle"
+    title = "Send Operation to Spinnvill" if operation_only else "Send Job to Spinnvill"
     parent = Gui.getMainWindow()
     try:
         from Path.Base import Util as PathUtil
         doc = App.ActiveDocument
         if doc is None:
-            raise RuntimeError("Åpne et dokument med CAM-jobb først.")
+            raise RuntimeError("Open a document containing a CAM job first.")
         selection = Gui.Selection.getSelection()
         operation = None
         if operation_only:
             selected = selected_operation(doc, selection, PathUtil.activeForOp)
             if selected is None:
-                raise RuntimeError("Velg én aktiv operasjon under CAM-jobben.")
+                raise RuntimeError("Select one active operation in the CAM job.")
             job, operation = selected
         else:
             job = get_job(doc, selection)
@@ -515,7 +520,7 @@ def run(operation_only=False):
         operations = [op for op in job.Operations.Group if PathUtil.activeForOp(op)]
         if operation_only:
             if operation not in operations:
-                raise RuntimeError("Den valgte operasjonen er ikke lenger aktiv i CAM-jobben.")
+                raise RuntimeError("The selected operation is no longer active in the CAM job.")
             operations = [operation]
         gcode, post = postprocess(job, operations) if operation_only else postprocess(job)
         check_job(job)
@@ -528,17 +533,17 @@ def run(operation_only=False):
         if remote_host:
             from .remote import send_package
             address, receipt = send_package(path, prefs)
-            App.Console.PrintMessage("OpenSpindle: mottatt på vert, ikke startet: " + receipt["id"] + "\n")
+            App.Console.PrintMessage("Spinnvill: received by host, not started: " + receipt["id"] + "\n")
             QtGui.QDesktopServices.openUrl(QtCore.QUrl(address))
         elif should_open:
             try:
                 launch(executable, path)
             except (OSError, ValueError) as exc:
-                raise RuntimeError(f"Kunne ikke åpne OpenSpindle: {exc}\nÅpne filen manuelt: {path}") from exc
+                raise RuntimeError(f"Could not open Spinnvill: {exc}\nOpen the file manually: {path}") from exc
         elif not QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(str(path.parent))):
-            QtWidgets.QMessageBox.warning(parent, title, f"Filen er lagret her: {path}")
+            QtWidgets.QMessageBox.warning(parent, title, f"The file was saved here: {path}")
     except Exception as exc:
-        App.Console.PrintError("OpenSpindle: " + traceback.format_exc())
+        App.Console.PrintError("Spinnvill: " + traceback.format_exc())
         QtWidgets.QMessageBox.critical(parent, title, str(exc))
 
 
@@ -546,23 +551,23 @@ class OpenSpindlePreferences:
     def __init__(self, parent=None):
         from PySide import QtWidgets
         self.form = QtWidgets.QWidget(parent)
-        self.form.setWindowTitle("OpenSpindle")
+        self.form.setWindowTitle("Spinnvill")
         layout = QtWidgets.QFormLayout(self.form)
         self.executable = QtWidgets.QLineEdit()
         self.folder = QtWidgets.QLineEdit()
         self.host_url = QtWidgets.QLineEdit()
         self.host_key = QtWidgets.QLineEdit()
         self.host_key.setEchoMode(QtWidgets.QLineEdit.Password)
-        layout.addRow("Vertsadresse (tom = lokal app)", self.host_url)
-        layout.addRow("Tilgangsnøkkel (lokal innstilling)", self.host_key)
+        layout.addRow("Host URL (empty = local app)", self.host_url)
+        layout.addRow("Access key (local setting)", self.host_key)
         for label, field, pick in (
-            ("OpenSpindle-program", self.executable, lambda: browse_receiver(self.form)),
-            ("Eksportmappe", self.folder, lambda: QtWidgets.QFileDialog.getExistingDirectory(
-                self.form, "Velg eksportmappe", self.folder.text()
+            ("Spinnvill executable", self.executable, lambda: browse_receiver(self.form)),
+            ("Export folder", self.folder, lambda: QtWidgets.QFileDialog.getExistingDirectory(
+                self.form, "Select export folder", self.folder.text()
             )),
         ):
             row = QtWidgets.QHBoxLayout()
-            button = QtWidgets.QPushButton("Bla gjennom…")
+            button = QtWidgets.QPushButton("Browse…")
             button.clicked.connect(lambda checked=False, edit=field, choose=pick: self.browse(edit, choose))
             row.addWidget(field)
             row.addWidget(button)
@@ -598,8 +603,8 @@ def command_icon(name):
 class PrepareCommand:
     def GetResources(self):
         return {"Pixmap": command_icon("send-job.svg"),
-                "MenuText": "Send jobb til OpenSpindle",
-                "ToolTip": "Eksporter hele CAM-jobben og åpne den i OpenSpindle"}
+                "MenuText": "Send Job to Spinnvill",
+                "ToolTip": "Export the entire CAM job and open it in Spinnvill"}
 
     def IsActive(self):
         import FreeCAD as App
@@ -612,8 +617,8 @@ class PrepareCommand:
 class SendOperationCommand:
     def GetResources(self):
         return {"Pixmap": command_icon("send-operation.svg"),
-                "MenuText": "Send operasjon til OpenSpindle",
-                "ToolTip": "Eksporter én valgt, aktiv CAM-operasjon og åpne den i OpenSpindle"}
+                "MenuText": "Send Operation to Spinnvill",
+                "ToolTip": "Export the selected active CAM operation and open it in Spinnvill"}
 
     def IsActive(self):
         import FreeCAD as App

@@ -82,7 +82,7 @@ def appearance(obj):
 def _coordinates(vertex):
     values = [float(vertex.x), float(vertex.y), float(vertex.z)]
     if any(not math.isfinite(v) or abs(v) > MAX_COORDINATE for v in values):
-        raise ValueError("Modellen har ugyldige koordinater.")
+        raise ValueError("The model contains invalid coordinates.")
     return [round(v, 6) for v in values]
 
 
@@ -94,33 +94,33 @@ def export_reference(job):
     """
     models = list(getattr(getattr(job, "Model", None), "Group", ()) or ())
     if not models or len(models) > MAX_PARTS:
-        raise ValueError("CAM-jobben må ha mellom 1 og 32 modellobjekter.")
+        raise ValueError("The CAM job must contain between 1 and 32 model objects.")
     parts = []
     total = 0
     for obj in models:
         shape = getattr(obj, "Shape", None)
         if shape is None or shape.isNull():
-            raise ValueError("CAM-modellen mangler en gyldig Shape: " + obj.Label)
+            raise ValueError("The CAM model has no valid Shape: " + obj.Label)
         # Shape tessellation includes Shape.Placement. Only add enclosing placements.
         correction = obj.getGlobalPlacement().multiply(shape.Placement.inverse())
         vertices, triangles = shape.tessellate(0.05)
         total += len(triangles)
         if not triangles or total > MAX_TRIANGLES:
-            raise ValueError("Referansemodellen overskrider 100 000 trekanter. Forenkle modellen før eksport.")
+            raise ValueError("The reference model exceeds 100,000 triangles. Simplify the model before exporting.")
         positions = [v for point in vertices for v in _coordinates(correction.multVec(point))]
         parts.append({"name": _text(obj.Label), "positions": positions,
                       "indices": [int(i) for triangle in triangles for i in triangle],
                       "material": appearance(obj)})
     stock = getattr(job, "Stock", None)
     if stock is None or not hasattr(stock, "Shape") or stock.Shape.isNull():
-        raise ValueError("CAM-jobben mangler et gyldig startemne.")
+        raise ValueError("The CAM job has no valid stock.")
     shape = stock.Shape.copy()
     shape.Placement = stock.getGlobalPlacement()
     box = shape.BoundBox
     minimum = [box.XMin, box.YMin, box.ZMin]
     maximum = [box.XMax, box.YMax, box.ZMax]
     if any(not math.isfinite(v) or abs(v) > MAX_COORDINATE for v in minimum + maximum) or any(b <= a for a, b in zip(minimum, maximum)):
-        raise ValueError("Startemnet har ugyldige dimensjoner.")
+        raise ValueError("The stock has invalid dimensions.")
     material = appearance(stock)
     # Stock often has no assigned material; use the single body's authored material.
     if material["name"] == "Unspecified material" and len(parts) == 1:

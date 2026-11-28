@@ -1,4 +1,4 @@
-"""Contribute OpenSpindle commands to the CAM workbench."""
+"""Contribute Spinnvill commands to the CAM workbench."""
 from pathlib import Path
 
 import FreeCADGui as Gui
@@ -29,8 +29,8 @@ class CAMToolbar:
 
 class NewZ1JobCommand:
     def GetResources(self):
-        return {"Pixmap": "CAM_Job", "MenuText": "Ny Z1-jobb",
-                "ToolTip": "Opprett en CAM-jobb med Makera Z1-maskin og postprosessor"}
+        return {"Pixmap": "CAM_Job", "MenuText": "New Z1 Job",
+                "ToolTip": "Create a CAM job with the Makera Z1 machine and postprocessor"}
 
     def IsActive(self):
         import FreeCAD as App
@@ -41,7 +41,7 @@ class NewZ1JobCommand:
 
         template = Path(__file__).parent / "resources" / "job_Makera_Z1.json"
         dialog = JobDlg.JobCreate()
-        dialog.setupTitle("Ny Makera Z1-jobb")
+        dialog.setupTitle("New Makera Z1 Job")
         dialog.setupModel()
         if dialog.exec_() == 1:
             models = dialog.getModels()
