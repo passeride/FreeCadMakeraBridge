@@ -106,3 +106,7 @@ Availability does not certify app identity/version or successful import.
 ### Spinnvill naming and compatibility
 
 The addon uses English UI labels and the Spinnvill product name. Existing OpenSpindle executables remain supported. Preference keys, document and tool identity properties, legacy macro filenames and the `.osptools` / `.ospjob` wire formats are retained for compatibility. New shared libraries are named `Spinnvill.fctl`.
+
+### Material cutting presets
+
+The existing `.osptools` schema accepts optional `presets` on each cutter (id, name, material, rpm, feedRate, plungeFeed, stepdown, stepover; feeds in mm/min and depths in mm). Imports write FreeCAD 26.3+ native FCTB `presets` with surface speed, feed per tooth and vertical feed ratio. Choose the material preset in the Tool Controller F&S dialog and review it before applying. Axial and radial depths are included in preset notes and original portable metadata; set them in each CAM operation manually. Imported portable presets are preserved on re-export; editing native FreeCAD presets is not a bidirectional sync. Existing files without presets remain valid.

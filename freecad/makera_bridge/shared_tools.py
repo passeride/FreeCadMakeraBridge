@@ -12,6 +12,53 @@ SHAPES = {"flat": ("endmill.fcstd", "EndMill"), "ball": ("ballend.fcstd", "BallE
           "v-bit": ("v-bit.fcstd", "VBit"), "drill": ("drill.fcstd", "Drill")}
 
 
+def validate_presets(entry):
+    presets = entry.get("presets", [])
+    if not isinstance(presets, list) or len(presets) > 1000:
+        raise ValueError("Invalid cutting presets.")
+    ids = set()
+    for p in presets:
+        if not isinstance(p, dict):
+            raise ValueError("Invalid cutting preset.")
+        for key in ("id", "name", "material"):
+            if not isinstance(p.get(key), str) or not 0 < len(p[key]) <= 200:
+                raise ValueError("Invalid preset " + key)
+        if p["id"] in ids:
+            raise ValueError("Duplicate preset ID.")
+        ids.add(p["id"])
+        for key, maximum in (("rpm", 100000), ("feedRate", 100000), ("plungeFeed", 100000),
+                             ("stepdown", 1000), ("stepover", 1000)):
+            value = p.get(key)
+            if value is None and key in ("stepdown", "stepover"):
+                continue
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 < value <= maximum:
+                raise ValueError("Invalid preset " + key)
+        if p.get("stepdown") is not None and p["stepdown"] > entry["fluteLength"]:
+            raise ValueError("Preset stepdown exceeds cutting length.")
+        if p.get("stepover") is not None and p["stepover"] > entry["diameter"]:
+            raise ValueError("Preset stepover exceeds diameter.")
+    return presets
+
+
+def freecad_presets(entry):
+    """FreeCAD 26.3+ stores engineering values as top-level FCTB presets.
+    Raw portable presets remain in OpenSpindleSharedEntry, including Ap/Ae.
+    """
+    result = []
+    for p in validate_presets(entry):
+        notes = ["Conservative starting point; verify material, tooling and setup."]
+        for key, label in (("stepdown", "Axial stepdown"), ("stepover", "Radial stepover")):
+            if p.get(key) is not None:
+                notes.append(f"{label}: {p[key]} mm (set in CAM operation).")
+        result.append({
+            "name": p["name"], "material_hint": {"uuid": None, "name": p["material"]},
+            "op_type_hint": None, "surface_speed": math.pi * entry["diameter"] * p["rpm"] / 1000,
+            "chipload": p["feedRate"] / (p["rpm"] * entry["flutes"]),
+            "vert_feed_ratio": p["plungeFeed"] / p["feedRate"], "notes": " ".join(notes),
+        })
+    return result
+
+
 def validate_entry(entry):
     uuid.UUID(entry["id"])
     if len(entry.get("revision", "")) != 64 or any(c not in "0123456789abcdef" for c in entry["revision"]):
@@ -36,6 +83,7 @@ def validate_entry(entry):
     for key in ("manufacturer", "productId"):
         if entry.get(key) is not None and (not isinstance(entry[key], str) or len(entry[key]) > 200):
             raise ValueError("Invalid " + key)
+    validate_presets(entry)
     return entry
 
 
@@ -81,6 +129,9 @@ def install_library(entries, destination):
                    "parameter": parameters, "attribute": {"Flutes": str(entry["flutes"]),
                    "OpenSpindleSharedId": entry["id"], "OpenSpindleSharedRevision": entry["revision"],
                    "OpenSpindleSharedEntry": json.dumps(entry, ensure_ascii=False, separators=(",", ":"))}}
+            native_presets = freecad_presets(entry)
+            if native_presets:
+                bit["presets"] = native_presets
             name = entry["id"] + ".fctb"
             (bits / name).write_text(json.dumps(bit, ensure_ascii=False, indent=2), encoding="utf-8")
             library["tools"].append({"nr": index + 1, "path": name})
@@ -120,6 +171,9 @@ def from_controller(controller):
         previous = {}
     entry["manufacturer"] = previous.get("manufacturer")
     entry["productId"] = previous.get("productId")
+    # Preserve portable material presets when re-exporting imported tools.
+    if "presets" in previous:
+        entry["presets"] = previous["presets"]
     before = {key: value for key, value in previous.items() if key != "revision"}
     if before == entry:
         entry["revision"] = previous["revision"]
