@@ -6,16 +6,16 @@
    `https://github.com/passeride/FreeCadMakeraBridge` on `main`.
 2. Refresh the list, install **FreeCADMakeraBridge** and restart FreeCAD.
    Use FreeCAD 26.3 or later.
-3. In **CAM**, open the **Makera Bridge** toolbar and click **Ny Z1-jobb**.
+3. In **CAM**, open the **Makera Bridge** toolbar and click **New Z1 Job**.
    Select the model in the standard FreeCAD dialog. The job uses the bundled
    **Makera Z1 3-axis - Makera Bridge** machine, metric output, G54 and the
    `makera_z1_bridge` post. Set the stock and work origin and select the tool
    for your operation.
-4. Click **Send jobb til OpenSpindle** or select an operation and click
-   **Send operasjon til OpenSpindle**. Install OpenSpindle separately. On the
+4. Click **Send Job to Spinnvill** or select an operation and click
+   **Send Operation to Spinnvill**. Install Spinnvill separately. On the
    first send, the bridge can locate it or offer to export the file. Set its
    path and the export folder under **Edit → Preferences → Makera Bridge →
-   OpenSpindle**.
+   Spinnvill**.
 
 The machine and post are registered directly from the addon's files. Updates
 replace those bundled files through Addon Manager. FreeCAD's standard **Post**
@@ -28,7 +28,7 @@ change it. The bundled machine is for three-axis milling.
 
 The Machines list includes three-axis profiles for **Makera Z1** and
 **Makera Z1 Pro**. Both select the bundled `makera_z1_bridge` post.
-**Ny Z1-jobb** defaults to Z1. For the Pro, select the Pro profile in the
+**New Z1 Job** defaults to Z1. For the Pro, select the Pro profile in the
 job's Machine settings. Rotary machining requires a separate setup.
 
 On restart after installation, the addon adds **Makera Bridge - Z1** to
@@ -74,7 +74,7 @@ claims are unsuitable for indexing.
 
 Before submitting:
 
-1. Test installation, restart, CAM toolbar activation, export, OpenSpindle opening,
+1. Test installation, restart, CAM toolbar activation, export, Spinnvill opening,
    updates and removal in actual supported FreeCAD builds. Record versions.
 2. Verify the manifest against the current FreeCAD manifest schema, and verify
    its version requirements against the tested CAM API versions.

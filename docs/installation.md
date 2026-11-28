@@ -10,14 +10,14 @@
 3. In FreeCAD open Macro → Macros, browse to the extracted folder and run
    Install_FreeCADMakeraBridge.FCMacro.
 4. Verify the macro directory displayed by the installer (it reads FreeCAD's
-   configured path) and click **Installer / oppdater**.
+   configured path) and click **Install / Update**.
 5. Return to FreeCAD's normal macro directory and run **Klargjor_pa_Z1**.
-   Choose the OpenSpindle executable once; that preference is retained.
+   Choose the Spinnvill executable once; that preference is retained.
 
 The runtime is copied into the macro directory. The downloaded package can be
 removed afterwards. Installation affects only the current user's chosen macro
 folder. No pip, Poetry, terminal, administrator rights or running CNC is required.
-OpenSpindle itself must be installed separately. Existing Community macros are
+Spinnvill itself must be installed separately. Existing Community macros are
 not replaced. The standalone installer keeps its own private Python package.
 
 ## Updates
@@ -46,7 +46,7 @@ work; this version does not fetch or execute remote updates.
 
 ## Roll back
 
-Run an extracted installer and choose **Gå tilbake til forrige versjon**. This
+Run an extracted installer and choose **Roll Back to Previous Version**. This
 switches to the previous complete installed version after checking its contents.
 It does not download anything. Pressing again toggles back. A fresh install has
 no previous version. This reverses application code only, not changes made to

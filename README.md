@@ -29,23 +29,21 @@ Review G-code, work offsets, tool clearance, and Scan Machining Area before manu
 
 Add this repository as a custom repository in **Tools → Addon Manager**.
 Install or update **FreeCADMakeraBridge** from the default branch and restart
-FreeCAD 26.3 or later. In CAM, use **Ny Z1-jobb** to open the normal model picker
+FreeCAD 26.3 or later. In CAM, use **New Z1 Job** to open the normal model picker
 with the bundled three-axis Makera Z1 machine and its post already selected.
 A three-axis Z1 Pro profile and the **Makera Bridge - Z1** tool library are
 also installed.
 
-Set up the stock, work origin and tool in FreeCAD. Use **Send jobb til
-OpenSpindle** or select an active operation and use **Send operasjon til
-OpenSpindle**. OpenSpindle is installed separately and can be located the
+Set up the stock, work origin and tool in FreeCAD. Use **Send Job to Spinnvill** or select an active operation and use **Send Operation to Spinnvill**. Spinnvill is installed separately and can be located the
 first time you send a job. The bundled post also works with FreeCAD's normal
 **Post** command. See the [installation and upgrade guide](docs/addon-manager.md).
 
-## OpenSpindle: Klargjør på Z1
+## Spinnvill: Prepare on Z1
 
 Download the installation ZIP from the PR's **Handoff tests** Actions run
 (artifact **FreeCADMakeraBridge-install**), then extract the whole ZIP.
 In FreeCAD open **Macro → Macros**, browse to the extracted folder and run
-`Install_FreeCADMakeraBridge.FCMacro`. Choose **Installer / oppdater**.
+`Install_FreeCADMakeraBridge.FCMacro`. Choose **Install / Update**.
 The installer uses FreeCAD's configured macro directory and needs no admin rights.
 Run `Klargjor_pa_Z1` from the normal macro list afterwards. You can attach this
 stable launcher to a toolbar through FreeCAD's macro customization.
@@ -53,18 +51,18 @@ stable launcher to a toolbar through FreeCAD's macro customization.
 For updates, close other FreeCAD windows, download and extract the new package,
 then run its installer again. Runtime files are installed together in a versioned
 folder and activated with one atomic pointer change. The previous version is
-retained. **Gå tilbake til forrige versjon** restores it. Exported jobs and FreeCAD
-preferences (OpenSpindle path and export directory) are kept. No network updater
+retained. **Roll Back to Previous Version** restores it. Exported jobs and FreeCAD
+preferences (Spinnvill path and export directory) are kept. No network updater
 runs inside FreeCAD. See [installation and updates](docs/installation.md).
 
-Select your CAM Job and run `Klargjor_pa_Z1`. If OpenSpindle is unconfigured
-or missing, use **Finn OpenSpindle…** to locate it, or choose
-**Eksporter bare fil** to open the export folder instead. On macOS select the
+Select your CAM Job and run `Klargjor_pa_Z1`. If Spinnvill is unconfigured
+or missing, use **Locate Spinnvill…** to locate it, or choose
+**Export file only** to open the export folder instead. On macOS select the
 `.app` bundle. The selected executable path is remembered.
 
 Requires FreeCAD's Machine-based CAM `export2` API and a configured Makera
 postprocessor. Legacy FreeCAD 1.1 jobs are not supported by this macro.
-OpenSpindle must support opening NC files from the OS/command line. At review
+Spinnvill must support opening NC files from the OS/command line. At review
 time main supported Windows, but release v0.3.0 had macOS assets only; use a
 compatible build rather than assuming every published version has this support.
 
@@ -77,7 +75,7 @@ retain it. A copied Job receives a new ID when a duplicate is detected.
 The full NC SHA-256 is the **program revision**, not a revision of stock,
 fixtures or the whole CAD model. Each export also has a unique snapshot ID.
 The manifest records source identity, operation names, postprocessor name and
-FreeCAD version. It is local traceability metadata; OpenSpindle does not consume
+FreeCAD version. It is local traceability metadata; Spinnvill does not consume
 this sidecar or acknowledge it. The executable is launched without a shell.
 
 If opening fails FreeCAD shows where to find the export for manual import.
@@ -92,11 +90,11 @@ See [design vision](docs/design-vision.md) and
 Offline tests: `python -m unittest discover -s tests -v`.
 
 
-### When OpenSpindle is missing
+### When Spinnvill is missing
 
 Before recomputing or exporting, the macro checks that the selected receiver
 exists and can be launched. An empty, removed or invalid application path offers
-**Finn installasjon**, **Åpne nedlastingsside**, **Eksporter bare fil**, and Cancel.
+**Locate Spinnvill…**, **Open download page**, **Export file only**, and Cancel.
 Find checks common Windows/macOS locations and PATH before opening a file picker
 (on macOS, a directory picker for the .app bundle). The official releases page
 opens only on request; the addon never downloads or installs OpenSpindle.
@@ -104,3 +102,7 @@ Closing the prompt cancels without exporting or changing the Job source ID.
 Export-only remains available with no receiver installed. If the application
 disappears or fails to launch after export, the NC snapshot remains available.
 Availability does not certify app identity/version or successful import.
+
+### Spinnvill naming and compatibility
+
+The addon uses English UI labels and the Spinnvill product name. Existing OpenSpindle executables remain supported. Preference keys, document and tool identity properties, legacy macro filenames and the `.osptools` / `.ospjob` wire formats are retained for compatibility. New shared libraries are named `Spinnvill.fctl`.
