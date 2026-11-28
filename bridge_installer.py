@@ -33,8 +33,12 @@ try:
         raise ValueError("Invalid installed revision")
     runpy.run_path(str(root / "versions" / revision / "FreeCAD_SendToOpenSpindle.FCMacro"), run_name="__main__")
 except Exception as exc:
-    QtWidgets.QMessageBox.critical(None, "Klargjør på Z1", str(exc))
+    QtWidgets.QMessageBox.critical(None, "Prepare on Z1", str(exc))
 '''
+
+
+# Accept the original managed launcher without replacing users' toolbar shortcuts.
+LEGACY_WRAPPER = WRAPPER.replace("Prepare on Z1", "Klargjør på Z1")
 
 
 def atomic_json(path, data):
@@ -91,7 +95,7 @@ def install(source, macro_dir):
     macro_dir = Path(macro_dir).expanduser().resolve()
     macro_dir.mkdir(parents=True, exist_ok=True)
     launcher = macro_dir/LAUNCHER
-    if launcher.exists() and launcher.read_text(encoding='utf-8') != WRAPPER:
+    if launcher.exists() and launcher.read_text(encoding='utf-8') not in (WRAPPER, LEGACY_WRAPPER):
         raise ValueError('A different Klargjor_pa_Z1.FCMacro exists. Move or rename it first.')
     root = macro_dir/ROOT
     versions = root/'versions'
@@ -143,39 +147,39 @@ def gui(source):
     import FreeCAD as App
     from PySide import QtWidgets
     dialog = QtWidgets.QDialog()
-    dialog.setWindowTitle('Installer FreeCAD → OpenSpindle')
+    dialog.setWindowTitle('Install FreeCAD → Spinnvill')
     layout = QtWidgets.QFormLayout(dialog)
     default = App.ParamGet('User parameter:BaseApp/Preferences/Macro').GetString('MacroPath', App.getUserMacroDir())
     target = QtWidgets.QLineEdit(default)
-    layout.addRow('FreeCADs makromappe:', target)
+    layout.addRow('FreeCAD macro folder:', target)
     status = QtWidgets.QLabel()
     def refresh():
         try:
             state = current(target.text())
-            status.setText('Installert: ' + state['version'] if state else 'Ikke installert i denne mappen')
+            status.setText('Installed: ' + state['version'] if state else 'Not installed in this folder')
         except Exception as exc:
             status.setText(str(exc))
     target.textChanged.connect(refresh)
     refresh()
     layout.addRow(status)
-    note = QtWidgets.QLabel('Installer eller oppdater fra denne utpakkede pakken. Innstillinger og eksporterte jobber beholdes.\n'
-                           'Lukk andre FreeCAD-vinduer før oppdatering. Start makroen på nytt etterpå.')
+    note = QtWidgets.QLabel('Install or update from this extracted package. Settings and exported jobs are preserved.\n'
+                           'Close other FreeCAD windows before updating. Restart the macro afterwards.')
     note.setWordWrap(True)
     layout.addRow(note)
     def action(fn):
         try:
             if not target.text().strip():
-                raise ValueError('Velg en makromappe.')
+                raise ValueError('Select a macro folder.')
             result = fn()
             refresh()
-            QtWidgets.QMessageBox.information(dialog, 'Ferdig', 'Aktiv versjon: ' + result['version'] + '\nKjør Klargjor_pa_Z1 fra Makro → Makroer.')
+            QtWidgets.QMessageBox.information(dialog, 'Complete', 'Active version: ' + result['version'] + '\nRun Klargjor_pa_Z1 from Macro → Macros.')
         except Exception as exc:
-            QtWidgets.QMessageBox.critical(dialog, 'Installasjonen kunne ikke fullføres', str(exc))
-    update = QtWidgets.QPushButton('Installer / oppdater')
+            QtWidgets.QMessageBox.critical(dialog, 'Installation Failed', str(exc))
+    update = QtWidgets.QPushButton('Install / Update')
     update.clicked.connect(lambda: action(lambda: install(source, target.text())))
-    back = QtWidgets.QPushButton('Gå tilbake til forrige versjon')
+    back = QtWidgets.QPushButton('Roll Back to Previous Version')
     back.clicked.connect(lambda: action(lambda: rollback(target.text())))
-    close = QtWidgets.QPushButton('Lukk')
+    close = QtWidgets.QPushButton('Close')
     close.clicked.connect(dialog.accept)
     layout.addRow(update)
     layout.addRow(back)

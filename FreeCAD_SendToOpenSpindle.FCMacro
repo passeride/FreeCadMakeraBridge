@@ -16,12 +16,12 @@ def run():
             from freecad.makera_bridge.commands import run as prepare
         except ImportError:
             message = (
-                "Installer eller oppdater FreeCADMakeraBridge i Addon Manager og "
-                "bruk Send jobb til OpenSpindle i CAM. For separat makroinstallasjon, "
-                "pakk ut hele ZIP-filen og kjør installasjonsmakroen."
+                "Install or update FreeCADMakeraBridge in Addon Manager and "
+                "use Send Job to Spinnvill in CAM. For standalone macro installation, "
+                "extract the entire ZIP file and run the installation macro."
             )
             App.Console.PrintError(message + "\n")
-            QtWidgets.QMessageBox.critical(None, "Klargjør på Z1", message)
+            QtWidgets.QMessageBox.critical(None, "Prepare on Z1", message)
             return
         prepare()
         return

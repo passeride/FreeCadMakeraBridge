@@ -45,3 +45,22 @@ class ReceiverTests(unittest.TestCase):
             with patch.object(bridge.os, 'access', return_value=False):
                 with self.assertRaises(ValueError):
                     bridge.receiver_path(app, 'linux')
+
+
+class SpinnvillBrandingTests(unittest.TestCase):
+    def test_spinnvill_discovery_prefers_new_name(self):
+        with tempfile.TemporaryDirectory() as folder:
+            new = Path(folder)/'Programs/spinnvill/Spinnvill.exe'
+            old = Path(folder)/'Programs/openspindle/OpenSpindle.exe'
+            for app in (new, old):
+                app.parent.mkdir(parents=True, exist_ok=True)
+                app.touch()
+            with patch.object(bridge.shutil, 'which', return_value=None):
+                self.assertEqual(bridge.discover_receiver('win32', {'LOCALAPPDATA': folder}), str(new.resolve()))
+
+    def test_command_labels(self):
+        from freecad.makera_bridge.shared_tools import SharedToolsCommand, SCHEMA
+        self.assertEqual(bridge.PrepareCommand().GetResources()['MenuText'], 'Send Job to Spinnvill')
+        self.assertEqual(bridge.SendOperationCommand().GetResources()['MenuText'], 'Send Operation to Spinnvill')
+        self.assertEqual(SharedToolsCommand().GetResources()['MenuText'], 'Shared Spinnvill Tools')
+        self.assertEqual(SCHEMA, 'openspindle-shared-tools/1')

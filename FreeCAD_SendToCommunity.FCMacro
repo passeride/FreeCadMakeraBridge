@@ -23,15 +23,15 @@ def safe_name(raw):
 
 def as_single_nc(result):
     if not isinstance(result, (tuple, list)) or len(result) != 1:
-        raise RuntimeError("FreeCAD produserte mer enn én fil. Bruk en CAM-jobb med samlet utdata.")
+        raise RuntimeError("FreeCAD generated multiple files. Use a CAM job with combined output.")
     section = result[0]
     if not isinstance(section, (tuple, list)) or len(section) != 2:
-        raise RuntimeError("Ukjent svar fra FreeCAD-postprosessoren.")
+        raise RuntimeError("Unexpected response from the FreeCAD postprocessor.")
     _name, gcode = section
     if not isinstance(gcode, str) or not gcode.strip():
-        raise RuntimeError("FreeCAD produserte ingen G-kode.")
+        raise RuntimeError("FreeCAD generated no G-code.")
     if not re.search(r"\bG0?[0123]\b", gcode, re.I):
-        raise RuntimeError("Fant ingen G0/G1/G2/G3-bevegelser. Avbryter.")
+        raise RuntimeError("No G0/G1/G2/G3 moves found. Aborting.")
     return gcode.removeprefix("\n\n")
 
 
@@ -40,7 +40,7 @@ def get_job():
     import FreeCADGui as Gui
     doc = App.ActiveDocument
     if not doc:
-        raise RuntimeError("Åpne et dokument med CAM-jobb først.")
+        raise RuntimeError("Open a document containing a CAM job first.")
     selected = Gui.Selection.getSelection()
     if selected:
         obj = selected[0]
@@ -57,8 +57,8 @@ def get_job():
     if len(jobs) == 1:
         return jobs[0]
     if not jobs:
-        raise RuntimeError("Fant ingen Machine-basert CAM-jobb i dokumentet.")
-    raise RuntimeError("Velg riktig CAM-jobb i modelltreet (flere jobber funnet).")
+        raise RuntimeError("No Machine-based CAM job was found in the document.")
+    raise RuntimeError("Select the CAM job in the model tree (multiple jobs found).")
 
 
 def postprocess(job):
@@ -66,16 +66,16 @@ def postprocess(job):
     from Machine.models.machine import MachineFactory
     machine = MachineFactory.get_machine(job.Machine)
     if machine is None:
-        raise RuntimeError("Ingen gyldig CAM Machine er valgt.")
+        raise RuntimeError("No valid CAM machine is selected.")
     name = machine.postprocessor_file_name
     if not name:
-        raise RuntimeError("CAM Machine mangler valgt postprosessor.")
+        raise RuntimeError("The CAM machine has no selected postprocessor.")
     if not any(s in name.lower() for s in ("makera", "z1", "carvera")):
-        raise RuntimeError("Postprosessoren '%s' ser ikke ut som en Makera-postprosessor." % name)
+        raise RuntimeError("Postprocessor '%s' does not appear to be a Makera postprocessor." % name)
     job.Document.recompute()
     post = PostProcessorFactory.get_post_processor(job, name)
     if post is None or not hasattr(post, "export2"):
-        raise RuntimeError("Machine-postprosessoren '%s' er ikke tilgjengelig." % name)
+        raise RuntimeError("Machine postprocessor '%s' is unavailable." % name)
     return as_single_nc(post.export2()), name
 
 
@@ -84,10 +84,10 @@ def enqueue(inbox, gcode, filename, select=True, send_request=True):
     base = Path(inbox).expanduser().resolve()
     base.mkdir(parents=True, exist_ok=True)
     if filename != Path(filename).name or not filename.lower().endswith(".nc"):
-        raise ValueError("Ugyldig .nc-filnavn")
+        raise ValueError("Invalid .nc filename")
     data = gcode.encode("utf-8")
     if not (0 < len(data) <= MAX_BYTES):
-        raise ValueError("Filen er tom eller for stor")
+        raise ValueError("The file is empty or too large")
     file_path = base / filename
     if file_path.exists():
         raise FileExistsError("Filen finnes allerede: %s" % file_path)
@@ -127,25 +127,25 @@ def run():
         dialog = QtWidgets.QDialog()
         dialog.setWindowTitle(APP_TITLE)
         layout = QtWidgets.QFormLayout(dialog)
-        layout.addRow("CAM-jobb:", QtWidgets.QLabel(job.Label))
+        layout.addRow("CAM job:", QtWidgets.QLabel(job.Label))
         prefs = App.ParamGet("User parameter:BaseApp/Preferences/Macro/SendToCommunity")
         folder = QtWidgets.QLineEdit(prefs.GetString("Inbox", str(DEFAULT_INBOX)))
-        layout.addRow("Lokal innboks:", folder)
-        send = QtWidgets.QCheckBox("Automatisk opplasting via Community Controller-broen")
+        layout.addRow("Local inbox:", folder)
+        send = QtWidgets.QCheckBox("Automatic upload via the Community Controller bridge")
         send.setChecked(prefs.GetBool("AutoQueue", False))
         layout.addRow(send)
-        select = QtWidgets.QCheckBox("Velg filen i Controller etter opplasting")
+        select = QtWidgets.QCheckBox("Select the file in Controller after upload")
         select.setChecked(True)
         select.setEnabled(send.isChecked())
         send.toggled.connect(select.setEnabled)
         layout.addRow(select)
-        note = QtWidgets.QLabel("Automatisk modus krever kildekodeversjonen av Community Controller med broen aktivert.\n"
-            "Uten automatisk modus eksporteres kun .nc til lokal mappe.\n"
-            "Makroen starter ikke fresing eller maskinbevegelser.")
+        note = QtWidgets.QLabel("Automatic mode requires a source-built Community Controller with the bridge enabled.\n"
+            "Without automatic mode, only the .nc file is exported to the local folder.\n"
+            "The macro does not start machining or machine motion.")
         note.setWordWrap(True)
         layout.addRow(note)
         buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
-        buttons.button(QtWidgets.QDialogButtonBox.Ok).setText("Eksporter til innboks")
+        buttons.button(QtWidgets.QDialogButtonBox.Ok).setText("Export to Inbox")
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
         layout.addRow(buttons)
@@ -161,11 +161,11 @@ def run():
         prefs.SetBool("AutoQueue", send.isChecked())
         App.Console.PrintMessage("Community Controller inbox: %s / %s\n" % (post_name, file_path))
         if req_path:
-            info = ("Fil lagt i kø. IKKE bekreftet opplastet til Z1.\n"
-                    "Se *.done.json eller *.failed.json for overføringsstatus.")
+            info = ("File queued. Upload to Z1 has NOT been confirmed.\n"
+                    "See *.done.json or *.failed.json for transfer status.")
         else:
-            info = "Kun eksport. Bruk Upload and Select i Community Controller."
-        QtWidgets.QMessageBox.information(None, APP_TITLE, "Eksportert til:\n%s\n\n%s" % (file_path, info))
+            info = "Export only. Use Upload and Select in Community Controller."
+        QtWidgets.QMessageBox.information(None, APP_TITLE, "Exported to:\n%s\n\n%s" % (file_path, info))
     except Exception as exc:
         App.Console.PrintError("SendToCommunity: %s\n" % exc)
         QtWidgets.QMessageBox.critical(None, APP_TITLE, str(exc))

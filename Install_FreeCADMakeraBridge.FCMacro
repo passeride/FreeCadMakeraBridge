@@ -9,4 +9,4 @@ try:
     installer['gui'](source)
 except Exception as exc:
     QtWidgets.QMessageBox.critical(None, 'FreeCAD Makera Bridge',
-        'Pakk ut hele ZIP-filen før installasjon.\n' + str(exc))
+        'Extract the entire ZIP file before installation.\n' + str(exc))
