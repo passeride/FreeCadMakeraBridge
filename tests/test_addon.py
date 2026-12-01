@@ -146,7 +146,7 @@ class AddonTests(unittest.TestCase):
             commands.SendOperationCommand().Activated()
         run.assert_called_once_with(operation_only=True)
 
-    def test_configured_send_posts_requested_scope_without_dialog(self):
+    def test_configured_send_posts_requested_scope_with_optional_preview(self):
         first = types.SimpleNamespace(Name='Pocket', Label='Lomme')
         second = types.SimpleNamespace(Name='Profile', Label='Profil')
         doc = Mock(Label='Skilt', FileName='Skilt.FCStd')
@@ -159,34 +159,70 @@ class AddonTests(unittest.TestCase):
         prefs = Mock()
         values = {'Executable': 'OpenSpindle.exe', 'Exports': 'Exports'}
         prefs.GetString.side_effect = lambda key, default: values.get(key, default)
-        app = types.SimpleNamespace(ActiveDocument=doc, Version=lambda: ['26', '3'], ParamGet=lambda _: prefs)
+        app = types.SimpleNamespace(ActiveDocument=doc, Version=lambda: ['26', '3'],
+                                    ParamGet=lambda _: prefs, Console=Mock())
         gui = types.SimpleNamespace(Selection=Mock(), getMainWindow=Mock())
         gui.Selection.getSelection.return_value = [second]
         util = types.SimpleNamespace(activeForOp=lambda _: True, toolControllerForOp=lambda _: None)
         qt = types.SimpleNamespace(QtWidgets=Mock(), QtCore=Mock(), QtGui=Mock())
         modules = {'FreeCAD': app, 'FreeCADGui': gui, 'PySide': qt,
                    'Path.Base': types.SimpleNamespace(Util=util)}
-        for operation_only in (False, True):
+        for operation_only, preview_error, remote_host in (
+            (False, None, ''),
+            (True, None, ''),
+            (False, ValueError('The reference model exceeds 100,000 triangles.'), ''),
+            (True, RuntimeError('No usable shape'), ''),
+            (False, ValueError('The CAM job has no reference model.'), 'https://host.test'),
+        ):
+            values['HostURL'] = remote_host
             with (
-                self.subTest(operation_only=operation_only), patch.dict(sys.modules, modules),
+                self.subTest(operation_only=operation_only, preview_error=preview_error, remote=bool(remote_host)),
+                patch.dict(sys.modules, modules),
+                tempfile.TemporaryDirectory() as folder,
                 patch.object(commands, 'receiver_path', return_value=Path('OpenSpindle.exe')),
                 patch.object(commands, 'postprocess', return_value=('G1 X1', 'makera')) as post,
-                patch.object(commands, 'publish', return_value=(Path('program.nc'), {})) as publish,
-                patch('freecad.makera_bridge.reference.export_reference', return_value={'name': 'Finish', 'model': 'fixture'}) as reference,
+                patch('freecad.makera_bridge.reference.export_reference',
+                      return_value=({'name': 'Finish', 'parts': []}, {'min': [0, 0, 0], 'max': [1, 1, 1]}, {}),
+                      side_effect=preview_error) as reference,
+                patch('freecad.makera_bridge.remote.settings'),
+                patch('freecad.makera_bridge.remote.send_package') as send_package,
                 patch.object(commands, 'launch') as launch,
             ):
+                values['Exports'] = folder
+                qt.QtWidgets.reset_mock()
                 commands.run(operation_only=operation_only)
                 if operation_only:
                     post.assert_called_once_with(job, [second])
                 else:
                     post.assert_called_once_with(job)
                 reference.assert_called_once_with(job)
-                self.assertEqual(publish.call_args.args[3], reference.return_value)
-                source = publish.call_args.args[2]
+                manifest_file, = Path(folder).glob('*/handoff.json')
+                manifest = json.loads(manifest_file.read_text(encoding='utf-8'))
+                source = manifest['source']
                 self.assertEqual(source['scope'], 'operation' if operation_only else 'job')
                 self.assertEqual(commands.export_label(source), 'Profil' if operation_only else 'Finish')
-                launch.assert_called_once_with('OpenSpindle.exe', Path('program.nc'))
-                self.assertEqual(qt.QtWidgets.mock_calls, [])
+                nc = manifest_file.parent / manifest['program']['filename']
+                self.assertEqual(nc.read_bytes(), b'G1 X1')
+                send_package.assert_not_called()
+                qt.QtWidgets.QMessageBox.critical.assert_not_called()
+                if preview_error:
+                    self.assertNotIn('display_bundle', manifest)
+                    self.assertEqual(manifest['reference_warning'], str(preview_error))
+                    qt.QtWidgets.QMessageBox.warning.assert_called_once()
+                    warning = qt.QtWidgets.QMessageBox.warning.call_args.args[-1]
+                    self.assertIn(str(preview_error), warning)
+                    self.assertIn(str(nc), warning)
+                    if remote_host:
+                        self.assertIn('host requires a model package', warning)
+                        launch.assert_not_called()
+                    else:
+                        launch.assert_called_once_with('OpenSpindle.exe', nc)
+                else:
+                    self.assertNotIn('reference_warning', manifest)
+                    bundle = nc.with_suffix('.ospjob')
+                    launch.assert_called_once_with('OpenSpindle.exe', bundle)
+                    self.assertEqual(json.loads(bundle.read_text(encoding='utf-8'))['program']['nc'], 'G1 X1')
+                    qt.QtWidgets.QMessageBox.warning.assert_not_called()
 
     def test_cam_command_loads_when_only_commands_file_is_present(self):
         source = Path(__file__).resolve().parents[1] / 'freecad' / 'makera_bridge' / 'commands.py'

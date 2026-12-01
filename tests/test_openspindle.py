@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from freecad.makera_bridge import commands as bridge
 
 
@@ -53,6 +53,16 @@ class HandoffTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bridge.validate_nc(code)
 
+    def test_oversized_bundle_keeps_nc_in_one_snapshot(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(bridge, 'MAX_BUNDLE_BYTES', 128):
+            nc, manifest = bridge.publish(folder, 'G1X1', {'job_label': 'test'}, ({'name': 'fixture'}, {}, {}))
+            self.assertEqual(nc.suffix, '.nc')
+            self.assertEqual(nc.read_bytes(), b'G1X1')
+            self.assertEqual(set(nc.parent.iterdir()), {nc, nc.parent / 'handoff.json'})
+            self.assertEqual(list(Path(folder).iterdir()), [nc.parent])
+            self.assertIn('64 MiB', manifest['reference_warning'])
+            self.assertNotIn('display_bundle', manifest)
+
     def test_shell_characters_are_one_literal_argument(self):
         with tempfile.TemporaryDirectory() as folder:
             executable = Path(folder)/'OpenSpindle app.exe'
@@ -71,7 +81,6 @@ class HandoffTests(unittest.TestCase):
             self.assertTrue(nc.exists())
 
     def test_failed_snapshot_write_leaves_no_partial_export(self):
-        from unittest.mock import patch
         with tempfile.TemporaryDirectory() as folder:
             with patch.object(Path, 'write_text', side_effect=OSError('disk full')):
                 with self.assertRaises(OSError):

@@ -93,8 +93,10 @@ def export_reference(job):
     guessing, or stock-minimum translation is allowed: that would misalign G-code.
     """
     models = list(getattr(getattr(job, "Model", None), "Group", ()) or ())
-    if not models or len(models) > MAX_PARTS:
-        raise ValueError("The CAM job must contain between 1 and 32 model objects.")
+    if not models:
+        raise ValueError("The CAM job has no reference model.")
+    if len(models) > MAX_PARTS:
+        raise ValueError(f"The reference model exceeds {MAX_PARTS} objects.")
     parts = []
     total = 0
     for obj in models:
@@ -105,8 +107,10 @@ def export_reference(job):
         correction = obj.getGlobalPlacement().multiply(shape.Placement.inverse())
         vertices, triangles = shape.tessellate(0.05)
         total += len(triangles)
-        if not triangles or total > MAX_TRIANGLES:
-            raise ValueError("The reference model exceeds 100,000 triangles. Simplify the model before exporting.")
+        if not triangles:
+            raise ValueError("No triangles were generated for the reference model: " + obj.Label)
+        if total > MAX_TRIANGLES:
+            raise ValueError(f"The reference model exceeds {MAX_TRIANGLES:,} triangles.")
         positions = [v for point in vertices for v in _coordinates(correction.multVec(point))]
         parts.append({"name": _text(obj.Label), "positions": positions,
                       "indices": [int(i) for triangle in triangles for i in triangle],

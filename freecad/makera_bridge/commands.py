@@ -14,6 +14,7 @@ import traceback
 import uuid
 
 MAX_BYTES = 10 * 1024 * 1024
+MAX_BUNDLE_BYTES = 64 * 1024 * 1024
 PREFERENCES_PATH = "User parameter:BaseApp/Preferences/Macro/SendToOpenSpindle"
 
 
@@ -55,7 +56,7 @@ def export_label(source):
     return document or operation or "CAM"
 
 
-def publish(folder, gcode, source, reference=None):
+def publish(folder, gcode, source, reference=None, *, reference_warning=None):
     """Publish a complete snapshot directory atomically."""
     data = validate_nc(gcode)
     base = Path(folder).expanduser().resolve()
@@ -79,23 +80,32 @@ def publish(folder, gcode, source, reference=None):
     }
     try:
         (staging / (label + ".nc")).write_bytes(data)
+        filename = manifest["program"]["filename"]
         if reference is not None:
             model, stock, material = reference
             bundle = {"schema": "freecad-openspindle-job/1",
                       "program": {"name": label + ".nc", "nc": gcode, "sha256": revision},
                       "reference": model, "stock": stock, "material": material}
-            encoded = json.dumps(bundle, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
-            if len(encoded) > 64 * 1024 * 1024:
-                raise ValueError("The model package exceeds 64 MiB.")
-            (staging / (label + ".ospjob")).write_bytes(encoded)
-            manifest["display_bundle"] = {"filename": label + ".ospjob", "bytes": len(encoded),
-                                          "sha256": hashlib.sha256(encoded).hexdigest()}
+            try:
+                encoded = json.dumps(bundle, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+            except (TypeError, ValueError) as exc:
+                reference_warning = f"The reference package could not be encoded: {exc}"
+            else:
+                if len(encoded) > MAX_BUNDLE_BYTES:
+                    reference_warning = "The reference package exceeds 64 MiB."
+                else:
+                    filename = label + ".ospjob"
+                    (staging / filename).write_bytes(encoded)
+                    manifest["display_bundle"] = {"filename": filename, "bytes": len(encoded),
+                                                  "sha256": hashlib.sha256(encoded).hexdigest()}
+        if reference_warning:
+            manifest["reference_warning"] = reference_warning
         (staging / "handoff.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
         os.rename(staging, final)
     finally:
         if staging.exists():
             shutil.rmtree(staging)
-    return final / (label + (".ospjob" if reference is not None else ".nc")), manifest
+    return final / filename, manifest
 
 
 DOWNLOAD_URL = "https://github.com/passeride/openspindle/releases"
@@ -528,9 +538,24 @@ def run(operation_only=False):
         source["scope"] = "operation" if operation_only else "job"
         controllers = (PathUtil.toolControllerForOp(op) for op in operations)
         from .reference import export_reference
-        reference = export_reference(job)
-        path, _ = publish(folder, with_tool_comments(gcode, controllers), source, reference)
-        if remote_host:
+        reference = None
+        reference_warning = None
+        try:
+            reference = export_reference(job)
+        except Exception as exc:
+            # FreeCAD shape/placement bindings can raise while building this optional preview.
+            reference_warning = str(exc) or type(exc).__name__
+        path, manifest = publish(
+            folder, with_tool_comments(gcode, controllers), source, reference,
+            reference_warning=reference_warning,
+        )
+        warning = manifest.get("reference_warning")
+        if warning:
+            warning = f"3D reference and stock preview omitted.\n{warning}\n\nG-code saved here: {path}"
+            if remote_host:
+                warning += "\nThe Spinnvill host requires a model package. The file was saved locally."
+            App.Console.PrintWarning("Spinnvill: " + warning + "\n")
+        if remote_host and "display_bundle" in manifest:
             from .remote import send_package
             address, receipt = send_package(path, prefs)
             App.Console.PrintMessage("Spinnvill: received by host, not started: " + receipt["id"] + "\n")
@@ -540,8 +565,10 @@ def run(operation_only=False):
                 launch(executable, path)
             except (OSError, ValueError) as exc:
                 raise RuntimeError(f"Could not open Spinnvill: {exc}\nOpen the file manually: {path}") from exc
-        elif not QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(str(path.parent))):
+        elif not QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(str(path.parent))) and not warning:
             QtWidgets.QMessageBox.warning(parent, title, f"The file was saved here: {path}")
+        if warning:
+            QtWidgets.QMessageBox.warning(parent, title, warning)
     except Exception as exc:
         App.Console.PrintError("Spinnvill: " + traceback.format_exc())
         QtWidgets.QMessageBox.critical(parent, title, str(exc))
