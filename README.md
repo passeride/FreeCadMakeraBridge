@@ -30,8 +30,8 @@ Review G-code, work offsets, tool clearance, and Scan Machining Area before manu
 Add this repository as a custom repository in **Tools → Addon Manager**.
 Install or update **FreeCADMakeraBridge** from the default branch and restart
 FreeCAD 26.3 or later. In CAM, use **New Z1 Job** to open the normal model picker
-with the bundled three-axis Makera Z1 machine and its post already selected.
-A three-axis Z1 Pro profile and the **Makera Bridge - Z1** tool library are
+and choose **Makera Z1** (default) or **Makera Z1 Pro** under **Machine profile**.
+Both use the bundled three-axis post. The **Makera Bridge - Z1** tool library is
 also installed.
 
 Set up the stock, work origin and tool in FreeCAD. Use **Send Job to Spinnvill** or select an active operation and use **Send Operation to Spinnvill**. Spinnvill is installed separately and can be located the

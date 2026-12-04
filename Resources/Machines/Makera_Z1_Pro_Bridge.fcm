@@ -119,7 +119,7 @@
     }
   },
   "processing": {
-    "tool_change": true,
+    "tool_change_format": "m6_t",
     "translate_drill_cycles": true,
     "xy_before_z_after_tool_change": false
   },
