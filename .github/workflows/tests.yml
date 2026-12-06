@@ -1,5 +1,9 @@
 name: Handoff tests
 on: [push, pull_request]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   offline:
     strategy:
