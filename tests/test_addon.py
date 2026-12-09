@@ -40,6 +40,7 @@ class AddonTests(unittest.TestCase):
             data = json.loads(profile.read_text(encoding='utf-8'))
             self.assertEqual(set(data['machine']['axes']), {'X', 'Y', 'Z'})
             self.assertEqual(data['postprocessor']['file_name'], 'makera_z1_bridge')
+            self.assertEqual(data['processing']['tool_change_format'], 'm6_t')
         with tempfile.TemporaryDirectory() as directory:
             assets = Path(directory) / 'custom'
             prefs = types.SimpleNamespace(getAssetPath=lambda: assets, addAddonPostPath=Mock())
@@ -116,11 +117,16 @@ class AddonTests(unittest.TestCase):
             dialog.exec_.return_value = 0
             module.NewZ1JobCommand().Activated()
             cam.Job.Create.assert_not_called()
-            dialog.exec_.return_value = 1
-            module.NewZ1JobCommand().Activated()
-            models, template = cam.Job.Create.call_args.args
-            self.assertEqual(models, ['Body'])
-            self.assertEqual(json.loads(Path(template).read_text())['Machine'], 'Makera Z1 3-axis - Makera Bridge')
+            items = list(dialog.dialog.jobTemplate.addItem.call_args_list)
+            self.assertEqual([call.args[0] for call in items], ['Makera Z1', 'Makera Z1 Pro'])
+            for call in items:
+                model, template = call.args
+                dialog.getTemplate.return_value = template
+                dialog.exec_.return_value = 1
+                module.NewZ1JobCommand().Activated()
+                cam.Job.Create.assert_called_with(['Body'], template)
+                profile = json.loads(Path(template).read_text())['Machine']
+                self.assertEqual(profile, model + ' 3-axis - Makera Bridge')
 
     def test_command_runs_from_the_installed_module(self):
         from freecad.makera_bridge.commands import PrepareCommand

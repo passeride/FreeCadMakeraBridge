@@ -7,8 +7,8 @@
 2. Refresh the list, install **FreeCADMakeraBridge** and restart FreeCAD.
    Use FreeCAD 26.3 or later.
 3. In **CAM**, open the **Makera Bridge** toolbar and click **New Z1 Job**.
-   Select the model in the standard FreeCAD dialog. The job uses the bundled
-   **Makera Z1 3-axis - Makera Bridge** machine, metric output, G54 and the
+   Select the model and choose **Makera Z1** or **Makera Z1 Pro** under
+   **Machine profile**. The job uses the selected machine, metric output, G54 and the
    `makera_z1_bridge` post. Set the stock and work origin and select the tool
    for your operation.
 4. Click **Send Job to Spinnvill** or select an operation and click
@@ -28,8 +28,7 @@ change it. The bundled machine is for three-axis milling.
 
 The Machines list includes three-axis profiles for **Makera Z1** and
 **Makera Z1 Pro**. Both select the bundled `makera_z1_bridge` post.
-**New Z1 Job** defaults to Z1. For the Pro, select the Pro profile in the
-job's Machine settings. Rotary machining requires a separate setup.
+**New Z1 Job** defaults to Z1. Select the Pro in the same dialog when creating a Pro job. Rotary machining requires a separate setup.
 
 On restart after installation, the addon adds **Makera Bridge - Z1** to
 CAM's Tool Bit Library. It includes the Makera 90°, 60° and 30° engraving
